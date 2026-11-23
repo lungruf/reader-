@@ -1851,6 +1851,8 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
       else window.scrollTo(0, 0);
       lastY = window.scrollY;
       updateProgress();
+      // Открыли главу не с начала — панель сразу прячем, чтобы не закрывала первую строку
+      if (Pager.active && Pager.pct() > 0) showBar(false);
     };
     restore();
     if (document.fonts && document.fonts.ready) {
@@ -2208,12 +2210,32 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
       return c;
     }
 
+    // Сколько экрана реально видно. В Telegram нижняя часть окна может быть за краем экрана,
+    // а в полноэкранном режиме сверху лежат его кнопки — учитываем и то и другое.
+    function visibleArea() {
+      let h = window.innerHeight, extraTop = 0, extraBottom = 0;
+      if (tg) {
+        const stable = tg.viewportStableHeight || tg.viewportHeight;
+        if (stable > 100 && stable < h) h = stable;
+        if (tg.isFullscreen) {
+          const a = tg.safeAreaInset || {}, b = tg.contentSafeAreaInset || {};
+          extraTop = (a.top || 0) + (b.top || 0);
+          extraBottom = (a.bottom || 0) + (b.bottom || 0);
+        }
+      }
+      return { h: Math.floor(h), extraTop: extraTop, extraBottom: extraBottom };
+    }
+
     function layout() {
+      const area = visibleArea();
       vw = window.innerWidth;
-      vh = window.innerHeight;
+      vh = area.h;
+      pager.style.bottom = 'auto';
+      pager.style.height = vh + 'px';
       const ps = getComputedStyle(probe);
-      const safeTop = parseFloat(ps.paddingTop) || 0;
-      const safeBottom = parseFloat(ps.paddingBottom) || 0;
+      const safeTop = Math.max(parseFloat(ps.paddingTop) || 0, area.extraTop);
+      const safeBottom = Math.max(parseFloat(ps.paddingBottom) || 0, area.extraBottom);
+      foot.style.bottom = (safeBottom + 12) + 'px';
       const maxW = Math.min(vw - 44, S.size * 34);
       const m = Math.max(22, Math.floor((vw - maxW) / 2));
       const W = vw - 2 * m;
@@ -2464,7 +2486,7 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
         hideTurn();
         if (commit) {
           setPage(d.target);
-          if (!turnedOnce) { turnedOnce = true; showBar(false); }
+          turnedOnce = true;
         } else {
           shift(flowBase, page);
         }
@@ -2494,6 +2516,7 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
     function turn(dir) {
       stopHint();
       if (busy || drag) return;
+      showBar(false);                     // панель не должна закрывать верх следующей страницы
       if (begin(dir, vh)) finish(true, true);
       else edge(dir);
     }
@@ -2554,6 +2577,7 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
         start.moved = true;
         start.dir = dx < 0 ? 1 : -1;
         start.ok = begin(start.dir, start.y);
+        if (start.ok) showBar(false);
         try { pager.setPointerCapture(e.pointerId); } catch (err) {}
       }
       if (!start.ok || !drag) return;
@@ -2598,6 +2622,10 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
       if (['ArrowRight', 'PageDown', ' '].indexOf(e.key) >= 0) { e.preventDefault(); turn(1); }
       if (['ArrowLeft', 'PageUp'].indexOf(e.key) >= 0) { e.preventDefault(); turn(-1); }
     });
+
+    if (document.fonts && document.fonts.addEventListener) {
+      document.fonts.addEventListener('loadingdone', () => { if (active && !drag && !busy) relayout(true); });
+    }
 
     let resizeTimer = 0;
     window.addEventListener('resize', () => {
@@ -2976,6 +3004,11 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
     try { tg.ready(); tg.expand(); } catch (e) {}
     try { tg.disableVerticalSwipes(); } catch (e) {}   // чтобы свайп по тексту не закрывал читалку
     try { tg.BackButton.onClick(goBack); } catch (e) {}
+    // Окно Telegram поменяло размер (развернулось, полноэкранный режим) — пересчитать страницы
+    const onViewport = (e) => { if (!e || e.isStateStable !== false) Pager.relayout(true); };
+    ['viewportChanged', 'fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged'].forEach((name) => {
+      try { tg.onEvent(name, onViewport); } catch (e) {}
+    });
   }
 
 
