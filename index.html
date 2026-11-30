@@ -1274,7 +1274,8 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
 
   const pick = (obj) => (obj ? obj[lang] || obj.ru || '' : '');
   const title = (ch) => pick(ch.title) || ch.id;
-  const fullName = (ch) => (ch.num ? t('chapter', { n: ch.num }) + '. ' + title(ch) : title(ch));
+  const numOf = (ch) => (ch.nonum ? 0 : ch.num);         // у отдельных глав (18+ и т. п.) номер не показываем
+  const fullName = (ch) => (numOf(ch) ? t('chapter', { n: numOf(ch) }) + '. ' + title(ch) : title(ch));
   const bookTitle = (b) => pick(b.title) || b.id;
   const chHash = (ch) => book.id + '/' + ch.id;
   const accessUntil = (b) => ((me && me.access && me.access[(b || book).product]) || 0) * 1000;
@@ -1632,7 +1633,7 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
       const li = el('li');
       const b = el('button', 'ch is-' + state);
       b.type = 'button';
-      b.append(el('span', 'ch-num', ch.num ? String(ch.num) : ''), el('span', 'ch-title', title(ch)));
+      b.append(el('span', 'ch-num', numOf(ch) ? String(numOf(ch)) : ''), el('span', 'ch-title', title(ch)));
 
       const meta = el('span', 'ch-meta');
       if (state === 'locked') {
@@ -1794,8 +1795,8 @@ body.paged { overflow: hidden; overscroll-behavior: none; }
     if (keepPct == null) keepPct = Pager.takePending();
 
     showScreen('reader');
-    els.kicker.hidden = !ch.num;
-    els.kicker.textContent = ch.num ? t('chapter', { n: ch.num }) : '';
+    els.kicker.hidden = !numOf(ch);
+    els.kicker.textContent = numOf(ch) ? t('chapter', { n: numOf(ch) }) : '';
     els.h1.textContent = title(ch);
     els.barTitle.textContent = fullName(ch);
     document.title = fullName(ch) + ' — ' + bookTitle(book);
